@@ -79,7 +79,7 @@ Ad spend PKR 350,000 in a month predicts revenue of about
 PKR 5,801,048.
 Ad spend PKR 250,000 predicts about
 PKR 4,746,322.
-The PKR 100,000 gap in spend predicts a PKR 1,054,730 gap in
+The PKR 100,000 gap in spend predicts a PKR 1,054,726 gap in
 revenue — that is the slope, doing its job.
 
 ## Regression 2: units sold ~ average discount

@@ -23,7 +23,13 @@ ROOT = Path(__file__).resolve().parent.parent
 CSV = ROOT / "data" / "raw" / "monthly_stats_SAMPLE.csv"
 SUMMARY = ROOT / "outputs" / "summary.json"
 GUIDE = ROOT / "outputs" / "correlation_regression_guide.md"
-MINI11 = (ROOT.parent / "mini11-excel-pivot-tables-charts" / "LICENSE")
+
+# SHA-256 of the proprietary LICENSE text live on GitHub (blob c21c637a,
+# 270 bytes; the MIT text was replaced live 17 Nov 2026). The suite pins
+# the license by hash so a stale MIT copy can never pass again — and so
+# the suite runs in a standalone clone of this repo alone.
+PROPRIETARY_LICENSE_SHA256 = (
+    "a9558a36a46a778cbe40c70efaaddab24a02b3160e84227e4c5f5bdcd4a52893")
 
 PASSED = 0
 
@@ -245,6 +251,12 @@ check("guide contains the Spearman rho",
 check("guide contains the worked predictions for PKR 350k / 250k ad spend",
       f"{reg1['a'] + reg1['b'] * 350000:,.0f}" in g
       and f"{reg1['a'] + reg1['b'] * 250000:,.0f}" in g)
+check("guide PKR 100,000 gap is slope x 100,000 — and equals the gap "
+      "between the two worked predictions (never rounded per-10k x 10)",
+      f"{reg1['b'] * 100000:,.0f}" in g
+      and (round(reg1['a'] + reg1['b'] * 350000)
+           - round(reg1['a'] + reg1['b'] * 250000))
+      == round(reg1['b'] * 100000))
 check("guide states the causation warning",
       "correlation is not causation" in g.lower())
 check("guide labels the data SAMPLE", "SAMPLE" in g)
@@ -276,6 +288,14 @@ check("README contains the 4 headline r values",
 check("README contains the revenue total", "124,817,600" in readme)
 check("README contains the per-PKR-10,000 prediction",
       f"{reg1['b'] * 10000:,.0f}" in readme)
+check("README contains both regression slopes, R² and t values",
+      all(v in readme for v in ("10.5473", "0.7437", "7.99",
+                                "15.4822", "0.3731", "3.62")))
+check("README contains Spearman rho and Durbin-Watson",
+      "0.8615" in readme and "1.8017" in readme)
+check("README contains the other totals (ad spend, footfall, units, "
+      "average discount)",
+      all(v in readme for v in ("7,034,000", "121,657", "14,649", "11.81%")))
 check("data README exists and documents all 6 columns",
       (ROOT / "data" / "README.md").exists()
       and all(c in (ROOT / "data" / "README.md").read_text()
@@ -283,10 +303,20 @@ check("data README exists and documents all 6 columns",
                         "avg_discount_pct", "units_sold", "revenue_pkr")))
 check("requirements.txt states standard-library-only",
       "standard library only" in (ROOT / "requirements.txt").read_text().lower())
-check("LICENSE exists and is identical to Mini #11's MIT license",
+check("LICENSE exists and is the proprietary text (live blob c21c637a)",
       (ROOT / "LICENSE").exists()
-      and (ROOT / "LICENSE").read_bytes() == MINI11.read_bytes())
+      and hashlib.sha256((ROOT / "LICENSE").read_bytes()).hexdigest()
+      == PROPRIETARY_LICENSE_SHA256)
+check(".gitignore excludes *.db (no ! exception)",
+      (ROOT / ".gitignore").exists()
+      and "*.db" in (ROOT / ".gitignore").read_text()
+      and not any(line.strip().startswith("!") and ".db" in line
+                  for line in (ROOT / ".gitignore").read_text().splitlines()))
 check("guide file exists", GUIDE.exists())
 check("summary file exists", SUMMARY.exists())
+
+# Floor check: locks the suite size so checks can never silently go
+# missing (the README check-count claim rests on this number).
+check("suite: at least 72 checks ran", PASSED >= 72)
 
 print(f"\n{PASSED} checks passed, 0 failed.")

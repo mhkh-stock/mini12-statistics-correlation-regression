@@ -305,7 +305,7 @@ Ad spend PKR 350,000 in a month predicts revenue of about
 PKR {fmt(reg_rev['intercept'] + reg_rev['slope'] * 350000)}.
 Ad spend PKR 250,000 predicts about
 PKR {fmt(reg_rev['intercept'] + reg_rev['slope'] * 250000)}.
-The PKR 100,000 gap in spend predicts a PKR {fmt(per_10k * 10)} gap in
+The PKR 100,000 gap in spend predicts a PKR {fmt(reg_rev['slope'] * 100000)} gap in
 revenue — that is the slope, doing its job.
 
 ## Regression 2: units sold ~ average discount

@@ -32,7 +32,7 @@ is not causation).
 | `data/README.md` | Data dictionary + how the relationships were planted + known quirks |
 | `src/generate_data.py` | Regenerates the sample CSV (seed 131, deterministic) |
 | `src/analyze.py` | Stdlib-only statistics — Pearson r, Spearman rho, two OLS regressions, residual diagnostics |
-| `src/checks.py` | Checks as code — 67 checks, all passing |
+| `src/checks.py` | Checks as code — 73 checks, all passing |
 | `requirements.txt` | No dependencies — standard library only |
 
 ## Key findings (real numbers, recomputed from the CSV)
@@ -81,7 +81,7 @@ is not causation).
 | Footfall total | 121,657 visitors |
 | Units sold total | 14,649 |
 | Average discount | 11.81% |
-| Checks | 67 passing (`python3 src/checks.py`) |
+| Checks | 73 passing (`python3 src/checks.py`) |
 
 Verification: `python3 src/checks.py` — every headline number is
 recomputed from the raw CSV with independent sum-based formulas and
