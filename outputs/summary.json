@@ -33,7 +33,7 @@
   "notes": [
     "Seeded generator (seed 131): r(ad, revenue) ~0.86, r(footfall, revenue) ~0.82 and r(discount, units) ~0.61 are planted; r(discount, footfall) ~0.08 is a deliberate near-zero control.",
     "Revenue is not exactly units_sold x a fixed price; the implied average realised price varies (see implied_avg_price_pkr) because product mix and discount mix vary month to month.",
-    "p-values use the normal approximation to the t-distribution (math.erf); with n = 24 this is close for the large t-values here, and is stated as approximate, not exact."
+    "p-values use the normal approximation to the t-distribution (math.erf); with n = 24 this is close for large t-values and is stated as approximate, not exact."
   ],
   "pack": "Mini #12 \u2014 Statistics: Correlation & Regression Pack",
   "period": "2024-01 to 2025-12",

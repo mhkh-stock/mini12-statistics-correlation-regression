@@ -1,6 +1,6 @@
 # Mini #12 — Correlation & Regression Guide (SAMPLE data)
 
-Fictional shop **Noor Electronics (Lahore)**, 24 months, Jan 2024–Dec 2025.
+Fictional shop **Noor Electronics (Lahore)**, 24 months, 2024-01 to 2025-12.
 All numbers below are computed from `data/raw/monthly_stats_SAMPLE.csv`
 by `src/analyze.py` (Python standard library only) — nothing is typed in.
 Reproduce them with `python3 src/analyze.py`, then check them with
@@ -26,9 +26,9 @@ PKR 293,083, footfall 5,069,
 | Pair | Pearson r | What it means in plain English |
 |---|---|---|
 | Ad spend vs revenue | 0.8624 | Very strong positive. Months with more ad spend almost always had more revenue. |
-| Footfall vs revenue | 0.8247 | Strong positive. Busier months earned more — footfall and revenue move together. |
-| Discount vs units sold | 0.6108 | Moderate positive. Deeper discounts went with MORE units sold, not fewer. |
-| Discount vs footfall (control) | 0.0763 | Near zero. Discounts did not bring more people through the door. |
+| Footfall vs revenue | 0.8247 | Very strong positive. Busier months earned more — footfall and revenue move together. |
+| Discount vs units sold | 0.6108 | Strong positive. Deeper discounts went with MORE units sold. |
+| Discount vs footfall (control) | 0.0763 | Near zero positive. Discounts did not bring more people through the door. |
 
 ### How to read an r
 
@@ -75,12 +75,13 @@ that answers nothing.
 
 ### Worked prediction
 
-Ad spend PKR 350,000 in a month predicts revenue of about
-PKR 5,801,048.
-Ad spend PKR 250,000 predicts about
-PKR 4,746,322.
-The PKR 100,000 gap in spend predicts a PKR 1,054,726 gap in
-revenue — that is the slope, doing its job.
+Ad spend PKR 445,000 in a month (the most in the data) predicts
+revenue of about PKR 6,803,037.
+Ad spend PKR 187,000 (the least in the data) predicts about
+PKR 4,081,845.
+The PKR 258,000 gap in spend predicts a
+PKR 2,721,192 gap in revenue — that
+is the slope, doing its job.
 
 ## Regression 2: units sold ~ average discount
 

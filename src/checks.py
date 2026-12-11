@@ -248,15 +248,13 @@ check("guide contains both R² values",
       f"{reg1['r2']:.4f}" in g and f"{reg2['r2']:.4f}" in g)
 check("guide contains the Spearman rho",
       f"{rho:.4f}" in g)
-check("guide contains the worked predictions for PKR 350k / 250k ad spend",
-      f"{reg1['a'] + reg1['b'] * 350000:,.0f}" in g
-      and f"{reg1['a'] + reg1['b'] * 250000:,.0f}" in g)
-check("guide PKR 100,000 gap is slope x 100,000 — and equals the gap "
-      "between the two worked predictions (never rounded per-10k x 10)",
-      f"{reg1['b'] * 100000:,.0f}" in g
-      and (round(reg1['a'] + reg1['b'] * 350000)
-           - round(reg1['a'] + reg1['b'] * 250000))
-      == round(reg1['b'] * 100000))
+_ad_lo = min(r["ad_spend_pkr"] for r in rows)
+_ad_hi = max(r["ad_spend_pkr"] for r in rows)
+check("guide worked predictions use the observed ad-spend range",
+      f"{reg1['a'] + reg1['b'] * _ad_hi:,.0f}" in g
+      and f"{reg1['a'] + reg1['b'] * _ad_lo:,.0f}" in g)
+check("guide spend gap is slope x observed range",
+      f"{reg1['b'] * (_ad_hi - _ad_lo):,.0f}" in g)
 check("guide states the causation warning",
       "correlation is not causation" in g.lower())
 check("guide labels the data SAMPLE", "SAMPLE" in g)
@@ -317,6 +315,18 @@ check("summary file exists", SUMMARY.exists())
 
 # Floor check: locks the suite size so checks can never silently go
 # missing (the README check-count claim rests on this number).
+# Variant proof: degenerate inputs fail cleanly, perfect fit works.
+import importlib.util as _ilu
+_spec = _ilu.spec_from_file_location("analyze12", ROOT / "src" / "analyze.py")
+_an = _ilu.module_from_spec(_spec); _spec.loader.exec_module(_an)
+try:
+    _an.pearson([1, 1, 1], [2, 3, 4]); _const = False
+except ValueError:
+    _const = True
+check("variant: constant column correlation raises clean ValueError", _const)
+_perf = _an.ols([1, 2, 3, 4], [3, 5, 7, 9])
+check("variant: perfect fit gives R2=1, p=0, no crash",
+      abs(_perf["r_squared"] - 1) < 1e-9 and _perf["p_value"] == 0)
 check("suite: at least 72 checks ran", PASSED >= 72)
 
 print(f"\n{PASSED} checks passed, 0 failed.")

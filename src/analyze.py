@@ -43,8 +43,27 @@ KEY_PAIRS = [
 
 def load():
     rows = list(csv.DictReader(open(CSV)))
-    data = {c: [float(r[c]) for r in rows] for c in COLS}
+    if len(rows) < 4:
+        raise SystemExit(
+            f"FAIL: need at least 4 monthly rows, got {len(rows)}")
     months = [r["month"] for r in rows]
+    if len(set(months)) != len(months):
+        raise SystemExit("FAIL: duplicate month in CSV")
+    # Chronological order matters (Durbin-Watson): sort, never trust
+    # the file's row order.
+    rows.sort(key=lambda r: r["month"])
+    months = [r["month"] for r in rows]
+    data = {}
+    for c in COLS:
+        try:
+            data[c] = [float(r[c]) for r in rows]
+        except (TypeError, ValueError):
+            raise SystemExit(f"FAIL: column {c} has a non-numeric value")
+        if any(v != v or v in (float("inf"), float("-inf"))
+               for v in data[c]):
+            raise SystemExit(f"FAIL: column {c} has a non-finite value")
+    if any(u <= 0 for u in data["units_sold"]):
+        raise SystemExit("FAIL: units_sold must be positive every month")
     return months, data
 
 
@@ -58,6 +77,8 @@ def pearson(xs, ys):
     sxy = sum((x - mx) * (y - my) for x, y in zip(xs, ys))
     sxx = sum((x - mx) ** 2 for x in xs)
     syy = sum((y - my) ** 2 for y in ys)
+    if sxx == 0 or syy == 0:
+        raise ValueError("correlation undefined: a column is constant")
     return sxy / math.sqrt(sxx * syy)
 
 
@@ -88,23 +109,31 @@ def norm_p_value(t):
 
 def ols(xs, ys):
     n = len(xs)
+    if n < 3:
+        raise ValueError("regression needs at least 3 points")
     mx, my = mean(xs), mean(ys)
     sxy = sum((x - mx) * (y - my) for x, y in zip(xs, ys))
     sxx = sum((x - mx) ** 2 for x in xs)
+    if sxx == 0:
+        raise ValueError("regression undefined: x is constant")
     slope = sxy / sxx
     intercept = my - slope * mx
     fitted = [intercept + slope * x for x in xs]
     resid = [y - f for y, f in zip(ys, fitted)]
     ss_res = sum(r * r for r in resid)
     ss_tot = sum((y - my) ** 2 for y in ys)
+    if ss_tot == 0:
+        raise ValueError("regression undefined: y is constant")
     r2 = 1 - ss_res / ss_tot
     se_slope = math.sqrt(ss_res / (n - 2) / sxx)
-    t_stat = slope / se_slope
+    # A perfect fit has se = 0: t is infinite, p is 0 — not a crash.
+    t_stat = slope / se_slope if se_slope > 0 else float("inf")
     p_value = norm_p_value(t_stat)
     # --- residual diagnostics
     resid_sd = math.sqrt(ss_res / (n - 2))
-    dw = sum((resid[i] - resid[i - 1]) ** 2 for i in range(1, n)) / ss_res
-    std_resid = [r / resid_sd for r in resid]
+    dw = (sum((resid[i] - resid[i - 1]) ** 2 for i in range(1, n)) / ss_res
+          if ss_res > 0 else 2.0)
+    std_resid = [r / resid_sd if resid_sd > 0 else 0.0 for r in resid]
     return {
         "n": n,
         "intercept": intercept,
@@ -117,7 +146,8 @@ def ols(xs, ys):
         "residual_sd": resid_sd,
         "durbin_watson": dw,
         "max_abs_std_residual": max(abs(r) for r in std_resid),
-        "corr_residual_fitted": pearson(resid, fitted),
+        "corr_residual_fitted": (pearson(resid, fitted)
+                                 if ss_res > 0 else 0.0),
     }
 
 
@@ -128,7 +158,6 @@ def fmt(n):
 def main():
     months, data = load()
     n = len(months)
-    assert n == 24, n
 
     corr = {}
     for i, c1 in enumerate(COLS):
@@ -146,8 +175,9 @@ def main():
 
     # Totals only for additive columns — a "total" of discount % would be
     # meaningless, so avg_discount_pct is averaged, never summed.
-    totals = {c: int(sum(data[c])) for c in COLS
-              if c != "avg_discount_pct"}
+    totals = {c: (int(sum(data[c])) if float(sum(data[c])).is_integer()
+                  else round(sum(data[c]), 2))
+              for c in COLS if c != "avg_discount_pct"}
     avgs = {c: round(mean(data[c]), 2) for c in COLS}
     implied_price = [r / u for r, u in
                      zip(data["revenue_pkr"], data["units_sold"])]
@@ -155,7 +185,7 @@ def main():
     summary = {
         "pack": "Mini #12 — Statistics: Correlation & Regression Pack",
         "shop": "Noor Electronics (Lahore) — fictional SAMPLE shop",
-        "period": "2024-01 to 2025-12",
+        "period": f"{months[0]} to {months[-1]}",
         "months": n,
         "status": "SAMPLE data, real statistics (stdlib only)",
         "totals": totals,
@@ -206,9 +236,9 @@ def main():
             "implied average realised price varies (see "
             "implied_avg_price_pkr) because product mix and discount mix "
             "vary month to month.",
-            "p-values use the normal approximation to the t-distribution "
-            "(math.erf); with n = 24 this is close for the large t-values "
-            "here, and is stated as approximate, not exact.",
+            f"p-values use the normal approximation to the t-distribution "
+            f"(math.erf); with n = {n} this is close for large t-values "
+            f"and is stated as approximate, not exact.",
         ],
     }
 
@@ -224,9 +254,26 @@ def main():
     per_10k = int(round(reg_rev["slope"] * 10000))
     per_pp = round(reg_units["slope"], 2)
 
+    def strength(r):
+        a = abs(r)
+        label = ("Very strong" if a >= 0.8 else "Strong" if a >= 0.6
+                 else "Moderate" if a >= 0.4 else "Weak" if a >= 0.2
+                 else "Near zero")
+        return label + (" positive" if r > 0 else
+                        " negative" if r < 0 else "")
+    _dw = reg_rev["durbin_watson"]
+    dw_verdict = ("Near 2: no obvious month-to-month pattern in the misses"
+                  if 1.5 <= _dw <= 2.5 else
+                  "Away from 2: month-to-month pattern in the misses — "
+                  "treat the p-value with care")
+    _max_std = reg_rev["max_abs_std_residual"]
+    outlier_verdict = ("No month is an extreme outlier (nothing beyond ~3)"
+                       if _max_std <= 3 else
+                       "At least one month is an extreme outlier (beyond ~3)")
+    _ad_lo, _ad_hi = min(data["ad_spend_pkr"]), max(data["ad_spend_pkr"])
     guide = f"""# Mini #12 — Correlation & Regression Guide (SAMPLE data)
 
-Fictional shop **Noor Electronics (Lahore)**, 24 months, Jan 2024–Dec 2025.
+Fictional shop **Noor Electronics (Lahore)**, {n} months, {months[0]} to {months[-1]}.
 All numbers below are computed from `data/raw/monthly_stats_SAMPLE.csv`
 by `src/analyze.py` (Python standard library only) — nothing is typed in.
 Reproduce them with `python3 src/analyze.py`, then check them with
@@ -234,7 +281,7 @@ Reproduce them with `python3 src/analyze.py`, then check them with
 
 ## The data at a glance
 
-| Total (24 months) | Value |
+| Total ({n} months) | Value |
 |---|---|
 | Revenue | PKR {fmt(totals['revenue_pkr'])} |
 | Ad spend | PKR {fmt(totals['ad_spend_pkr'])} |
@@ -251,17 +298,17 @@ PKR {fmt(avgs['ad_spend_pkr'])}, footfall {fmt(avgs['footfall'])},
 
 | Pair | Pearson r | What it means in plain English |
 |---|---|---|
-| Ad spend vs revenue | {r_ar:.4f} | Very strong positive. Months with more ad spend almost always had more revenue. |
-| Footfall vs revenue | {r_fr:.4f} | Strong positive. Busier months earned more — footfall and revenue move together. |
-| Discount vs units sold | {r_du:.4f} | Moderate positive. Deeper discounts went with MORE units sold, not fewer. |
-| Discount vs footfall (control) | {r_df:.4f} | Near zero. Discounts did not bring more people through the door. |
+| Ad spend vs revenue | {r_ar:.4f} | {strength(r_ar)}. Months with more ad spend {"almost always had more" if r_ar > 0 else "tended to have less"} revenue. |
+| Footfall vs revenue | {r_fr:.4f} | {strength(r_fr)}. Busier months {"earned more" if r_fr > 0 else "earned less"} — footfall and revenue move {"together" if r_fr > 0 else "in opposite directions"}. |
+| Discount vs units sold | {r_du:.4f} | {strength(r_du)}. Deeper discounts went with {"MORE" if r_du > 0 else "FEWER"} units sold. |
+| Discount vs footfall (control) | {r_df:.4f} | {strength(r_df)}. {"Discounts did not bring more people through the door." if abs(r_df) < 0.2 else "Discounts and footfall do move together in this data."} |
 
 ### How to read an r
 
 - **r near +1 or −1:** the two numbers move together (or exactly opposite).
   Here 0.8624 and 0.8247 are strong; 0.6108 is moderate.
 - **r near 0:** no straight-line relationship. Here 0.0763 means
-  discount and footfall are essentially unrelated in these 24 months.
+  discount and footfall are essentially unrelated in these {n} months.
 - **r is not a percent.** r = 0.8624 does NOT mean "86% caused by ads".
   The percent version is R², below.
 
@@ -293,7 +340,7 @@ that answers nothing.
   else — season, product mix, luck.
 - **Standard error of the slope = {reg_rev['se_slope']:.4f}, t = {reg_rev['t_stat']:.2f},
   p ≈ {reg_rev['p_value']:.2e}** (normal approximation): the slope is far
-  from zero. With 24 months, a t of {reg_rev['t_stat']:.2f} leaves no
+  from zero. With {n} months, a t of {reg_rev['t_stat']:.2f} leaves no
   reasonable doubt that the relationship is real *in this data*.
 - **Spearman rho = {rho:.4f}** (rank correlation, same pair): nearly the
   same as Pearson r = {r_ar:.4f}, so the relationship is not being driven
@@ -301,12 +348,13 @@ that answers nothing.
 
 ### Worked prediction
 
-Ad spend PKR 350,000 in a month predicts revenue of about
-PKR {fmt(reg_rev['intercept'] + reg_rev['slope'] * 350000)}.
-Ad spend PKR 250,000 predicts about
-PKR {fmt(reg_rev['intercept'] + reg_rev['slope'] * 250000)}.
-The PKR 100,000 gap in spend predicts a PKR {fmt(reg_rev['slope'] * 100000)} gap in
-revenue — that is the slope, doing its job.
+Ad spend PKR {fmt(_ad_hi)} in a month (the most in the data) predicts
+revenue of about PKR {fmt(reg_rev['intercept'] + reg_rev['slope'] * _ad_hi)}.
+Ad spend PKR {fmt(_ad_lo)} (the least in the data) predicts about
+PKR {fmt(reg_rev['intercept'] + reg_rev['slope'] * _ad_lo)}.
+The PKR {fmt(_ad_hi - _ad_lo)} gap in spend predicts a
+PKR {fmt(reg_rev['slope'] * (_ad_hi - _ad_lo))} gap in revenue — that
+is the slope, doing its job.
 
 ## Regression 2: units sold ~ average discount
 
@@ -337,8 +385,8 @@ margin check before recommending a deeper discount.
 |---|---|---|
 | Mean residual | PKR {reg_rev['residual_mean']:.2f} | ~0, as OLS guarantees — the model is not biased up or down on average |
 | Residual SD | PKR {fmt(reg_rev['residual_sd'])} | Typical month misses the prediction by about this much |
-| Durbin–Watson | {reg_rev['durbin_watson']:.2f} | Near 2: no obvious month-to-month pattern in the misses |
-| Largest standardised residual | {reg_rev['max_abs_std_residual']:.2f} | No month is an extreme outlier (nothing beyond ~3) |
+| Durbin–Watson | {reg_rev['durbin_watson']:.2f} | {dw_verdict} |
+| Largest standardised residual | {reg_rev['max_abs_std_residual']:.2f} | {outlier_verdict} |
 | Correlation(residuals, fitted) | {reg_rev['corr_residual_fitted']:.4f} | ~0, as OLS guarantees — the misses carry no leftover signal |
 
 Plain English: the model misses by about PKR {fmt(reg_rev['residual_sd'])}
@@ -380,7 +428,7 @@ as "the" cause.
 ## Methods (so you can check the maths)
 
 - **Pearson r:** covariance of the two columns divided by the product
-  of their standard deviations, computed from the 24 monthly rows.
+  of their standard deviations, computed from the {n} monthly rows.
 - **Spearman rho:** Pearson r computed on the ranks instead of the raw
   values (average ranks for ties).
 - **OLS:** slope = covariance(x, y) / variance(x); intercept =
@@ -397,7 +445,7 @@ as "the" cause.
 - **SAMPLE data only.** Noor Electronics is fictional; the relationships
   are planted by the seeded generator so the techniques can be taught.
   The methods are real; the shop is not.
-- **n = 24 months.** Small sample: every r and slope here has a wide
+- **n = {n} months.** Small sample: every r and slope here has a wide
   margin of error, and one unusual month can move the numbers. Do not
   present these as precise business facts.
 - **Observational, not experimental.** No causal claim is made anywhere

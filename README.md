@@ -32,7 +32,7 @@ is not causation).
 | `data/README.md` | Data dictionary + how the relationships were planted + known quirks |
 | `src/generate_data.py` | Regenerates the sample CSV (seed 131, deterministic) |
 | `src/analyze.py` | Stdlib-only statistics — Pearson r, Spearman rho, two OLS regressions, residual diagnostics |
-| `src/checks.py` | Checks as code — 73 checks, all passing |
+| `src/checks.py` | Checks as code — 75 checks, all passing |
 | `requirements.txt` | No dependencies — standard library only |
 
 ## Key findings (real numbers, recomputed from the CSV)
